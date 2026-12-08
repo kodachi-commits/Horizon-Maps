@@ -64,6 +64,7 @@ class PlaceStore(private val prefs: Prefs) {
     }
 
     fun removeCustom(label: String) = writeCustoms(customs().filterNot { it.label == label })
+    fun removeCustoms(labels: Set<String>) = writeCustoms(customs().filterNot { it.label in labels })
     fun renameCustom(old: String, new: String) {
         val n = new.trim().take(24); if (n.isBlank()) return
         writeCustoms(customs().map { if (it.label == old) LabeledPlace(n, it.place, it.group, it.pinned) else it })
