@@ -1065,6 +1065,9 @@ private fun PlacesSection(engine: NavEngine) {
     val mine = remember(raw) { pl.customs() }
     var renaming by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var selectingPlaces by remember { mutableStateOf(false) }
+    var selectedPlaces by remember(raw) { mutableStateOf(setOf<String>()) }
+    var pendingRemoval by remember(raw) { mutableStateOf<Set<String>?>(null) }
     // (filed in groups if you like, GitHub #138: a group folds open to its places; each place has a Group button)
     var grouping by remember { mutableStateOf<String?>(null) }
     var openGroups by remember { mutableStateOf(setOf<String>()) }
@@ -1096,11 +1099,56 @@ private fun PlacesSection(engine: NavEngine) {
     }
     SGroup(L.t("Your places"), footer = L.t("The starred ones show next to Home and Work under the search bar; tap a star to change it. All of them are in search and the Your places shortcut.")) {
         if (mine.isEmpty()) SNote(L.t("No places of your own yet."))
+        if (mine.isNotEmpty()) {
+            SItemStacked("Manage saved places") {
+                SButton(if (selectingPlaces) L.t("Cancel") else "Select places") {
+                    selectingPlaces = !selectingPlaces
+                    selectedPlaces = emptySet()
+                    if (selectingPlaces) { openGroups = groups.toSet(); renaming = null; grouping = null; renamingGroup = null }
+                }
+                if (selectingPlaces) {
+                    SButton("Select all") { selectedPlaces = mine.map { it.label }.toSet() }
+                    SButton("Deselect all") { selectedPlaces = emptySet() }
+                    if (selectedPlaces.isNotEmpty()) SButton("Delete selected (${selectedPlaces.size})", danger = true) {
+                        pendingRemoval = selectedPlaces
+                    }
+                }
+                SButton("Remove all places", danger = true) { pendingRemoval = mine.map { it.label }.toSet() }
+            }
+        }
+        pendingRemoval?.let { labels ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingRemoval = null },
+                title = { androidx.compose.material3.Text("Remove ${labels.size} saved places?") },
+                text = { androidx.compose.material3.Text("Home, Work, favourites and saved trips will not be removed.") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        pl.removeCustoms(labels)
+                        pendingRemoval = null
+                        selectedPlaces = emptySet()
+                        selectingPlaces = false
+                    }) { androidx.compose.material3.Text(L.t("Remove")) }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { pendingRemoval = null }) { androidx.compose.material3.Text(L.t("Cancel")) }
+                }
+            )
+        }
         @Composable
         fun placeRow(i: Int, lp: com.headunit.launcher.LabeledPlace, indent: Boolean) {
             val ind = if (indent) Modifier.padding(start = 18.dp) else Modifier
             Column(ind) {
-                if (renaming == lp.label) {
+                if (selectingPlaces) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(
+                            checked = lp.label in selectedPlaces,
+                            onCheckedChange = { checked ->
+                                selectedPlaces = if (checked) selectedPlaces + lp.label else selectedPlaces - lp.label
+                            }
+                        )
+                        SItem(lp.label, lp.place.name) {}
+                    }
+                } else if (renaming == lp.label) {
                     var t by remember(lp.label) { mutableStateOf(lp.label) }
                     SItem(L.t("Rename {0}", lp.label)) {
                         SField(t, { t = it.take(24) }, width = 220.dp)
